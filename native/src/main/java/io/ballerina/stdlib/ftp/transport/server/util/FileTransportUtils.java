@@ -429,6 +429,10 @@ public final class FileTransportUtils {
             if (!knownHostsFile.isFile()) {
                 throw new FtpKnownHostsException("SFTP known_hosts file not found at: " + expandedPath);
             }
+            // The SSH library reads the file only when it connects and ignores a read failure there.
+            if (!knownHostsFile.canRead()) {
+                throw new FtpKnownHostsException("SFTP known_hosts file is not readable: " + expandedPath);
+            }
             try {
                 configBuilder.setKnownHosts(opts, knownHostsFile);
                 configBuilder.setStrictHostKeyChecking(opts, "yes");

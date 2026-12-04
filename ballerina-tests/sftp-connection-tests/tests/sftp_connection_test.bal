@@ -675,4 +675,8 @@ function testSftpListener_MissingKnownHostsFileRejected() returns error? {
     error? result = l.attach(svc);
     test:assertTrue(result is ftp:InvalidConfigError,
         "A missing known_hosts file should fail attach, not disable host key checking");
+    // A failed first attach leaves no connector behind, so a retry fails for the same reason.
+    result = l.attach(svc);
+    test:assertTrue(result is ftp:InvalidConfigError && result.message().includes("known_hosts"),
+        "A retried attach should report the known_hosts file again");
 }

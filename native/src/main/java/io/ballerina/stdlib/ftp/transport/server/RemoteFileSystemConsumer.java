@@ -491,10 +491,22 @@ public class RemoteFileSystemConsumer {
 
     private static String resolveRequiredPattern(String pattern, MatchResult target) {
         StringBuilder resolved = new StringBuilder();
+        // Inside \Q...\E every character is already literal, so the captured text needs no quoting of its own
+        boolean quoted = false;
         int i = 0;
         while (i < pattern.length()) {
             char c = pattern.charAt(i);
             int digitStart = i + 1;
+            if (c == '\\' && digitStart < pattern.length()) {
+                char escaped = pattern.charAt(digitStart);
+                if (!quoted || escaped == 'E') {
+                    // An escape outside a quoted region, or the \E that ends one, is copied as one unit
+                    quoted = !quoted && escaped == 'Q';
+                    resolved.append(c).append(escaped);
+                    i += 2;
+                    continue;
+                }
+            }
             if (c != '$' || digitStart >= pattern.length() || !Character.isDigit(pattern.charAt(digitStart))) {
                 resolved.append(c);
                 i++;
@@ -518,8 +530,8 @@ public class RemoteFileSystemConsumer {
                 end++;
             }
             // The captured text is part of a file name, so it is matched literally
-            String value = target.group(group);
-            resolved.append(Pattern.quote(value == null ? "" : value));
+            String value = target.group(group) == null ? "" : target.group(group);
+            resolved.append(quoted ? value.replace("\\E", "\\E\\\\E\\Q") : Pattern.quote(value));
             i = end;
         }
         return resolved.toString();

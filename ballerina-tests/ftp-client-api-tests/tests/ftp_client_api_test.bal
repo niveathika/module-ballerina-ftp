@@ -1069,6 +1069,20 @@ function testPut_CompressedUpload_DotInDirectoryName() returns error? {
     check ftpClient->rmdir("/home/in/api-v1.2");
 }
 
+@test:Config {
+    groups: ["ftp-client-api", "put"]
+}
+function testPut_CompressedUpload_DirectoryPathRejected() returns error? {
+    check ftpClient->mkdir("/home/in/api-compressed-dir");
+    ftp:Error? result = ftpClient->put("/home/in/api-compressed-dir/", "compress me", compressionType = ftp:ZIP);
+
+    test:assertTrue(result is ftp:Error, "A path that ends in / should be rejected when compressing");
+    boolean exists = check ftpClient->exists("/home/in/api-compressed-dir/.zip");
+    test:assertFalse(exists, "No archive should be uploaded for a path that ends in /");
+
+    check ftpClient->rmdir("/home/in/api-compressed-dir");
+}
+
 // Returns true when 'result' is an ftp:Error whose message equals 'expected'.
 isolated function isClosedError(any|error result, string expected) returns boolean {
     if result is ftp:Error {

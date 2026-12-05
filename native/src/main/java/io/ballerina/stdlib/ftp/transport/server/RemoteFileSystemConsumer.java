@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * Provides the capability to process a file and move/delete it afterwards.
@@ -439,9 +440,17 @@ public class RemoteFileSystemConsumer {
         List<String> requiredPatterns = condition.getRequiredFiles();
         String matchingMode = condition.getMatchingMode();
 
-        List<String> resolvedPatterns = new ArrayList<>();
+        List<Pattern> resolvedPatterns = new ArrayList<>();
         for (String pattern : requiredPatterns) {
-            resolvedPatterns.add(resolveRequiredPattern(pattern, target));
+            String resolved = resolveRequiredPattern(pattern, target);
+            try {
+                resolvedPatterns.add(Pattern.compile(resolved));
+            } catch (PatternSyntaxException e) {
+                // Holding back only this file keeps the rest of the listing flowing.
+                log.warn("Required file pattern '{}' resolves to an invalid regex for file '{}': {}", pattern,
+                        target.group(), e.getDescription());
+                return false;
+            }
         }
 
         // Get all files in the listening directory (shallow, non-recursive)
@@ -456,10 +465,10 @@ public class RemoteFileSystemConsumer {
         // Count matches based on matching mode
         if (FtpConstants.DEPENDENCY_MATCHING_MODE_ALL.equals(matchingMode)) {
             // All patterns must have at least one match
-            for (String pattern : resolvedPatterns) {
+            for (Pattern pattern : resolvedPatterns) {
                 boolean found = false;
                 for (String siblingName : siblingNames) {
-                    if (siblingName.matches(pattern)) {
+                    if (pattern.matcher(siblingName).matches()) {
                         found = true;
                         break;
                     }
@@ -472,9 +481,9 @@ public class RemoteFileSystemConsumer {
 
         } else if (FtpConstants.DEPENDENCY_MATCHING_MODE_ANY.equals(matchingMode)) {
             // At least one pattern must have a match
-            for (String pattern : resolvedPatterns) {
+            for (Pattern pattern : resolvedPatterns) {
                 for (String siblingName : siblingNames) {
-                    if (siblingName.matches(pattern)) {
+                    if (pattern.matcher(siblingName).matches()) {
                         return true;
                     }
                 }
@@ -484,9 +493,9 @@ public class RemoteFileSystemConsumer {
         } else {
             // Exact count of files must match (across all patterns)
             int matchCount = 0;
-            for (String pattern : resolvedPatterns) {
+            for (Pattern pattern : resolvedPatterns) {
                 for (String siblingName : siblingNames) {
-                    if (siblingName.matches(pattern)) {
+                    if (pattern.matcher(siblingName).matches()) {
                         matchCount++;
                     }
                 }
@@ -497,7 +506,6 @@ public class RemoteFileSystemConsumer {
 
     private static String resolveRequiredPattern(String pattern, MatchResult target) {
         StringBuilder resolved = new StringBuilder();
-        // Inside \Q...\E every character is already literal, so the captured text needs no quoting of its own
         boolean quoted = false;
         int i = 0;
         while (i < pattern.length()) {
@@ -537,7 +545,9 @@ public class RemoteFileSystemConsumer {
             }
             // The captured text is part of a file name, so it is matched literally
             String value = target.group(group) == null ? "" : target.group(group);
-            resolved.append(quoted ? value.replace("\\E", "\\E\\\\E\\Q") : Pattern.quote(value));
+            // Inside \Q...\E the quoted region is closed around the value, so no character of it or of the
+            // pattern next to it can end the region early
+            resolved.append(quoted ? "\\E" + Pattern.quote(value) + "\\Q" : Pattern.quote(value));
             i = end;
         }
         return resolved.toString();

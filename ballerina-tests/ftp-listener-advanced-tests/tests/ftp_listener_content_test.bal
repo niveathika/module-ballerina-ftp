@@ -983,24 +983,24 @@ type FailSafeOrder record {|
 |};
 
 const CSV_FAILSAFE_STREAM_DIR = "/home/in/adv-csv-failsafe-stream";
-string[] csvFailSafeStreamIds = [];
-boolean csvFailSafeStreamDone = false;
+// One entry per handler call; the listener delivers the file again on each poll until it is removed.
+string[][] csvFailSafeStreamCalls = [];
 
 @test:Config {
     groups: ["ftp-listener-advanced", "content"]
 }
 function testOnFileCsv_StreamWithCsvFailSafeSkipsBadRow() returns error? {
-    csvFailSafeStreamIds = [];
-    csvFailSafeStreamDone = false;
+    csvFailSafeStreamCalls = [];
     check contentFtpClient->mkdir(CSV_FAILSAFE_STREAM_DIR);
 
     ftp:Service svc = @ftp:ServiceConfig {path: CSV_FAILSAFE_STREAM_DIR}
     service object {
         remote function onFileCsv(stream<FailSafeOrder, error?> content) returns error? {
+            string[] ids = [];
             check content.forEach(function(FailSafeOrder o) {
-                csvFailSafeStreamIds.push(o.orderId);
+                ids.push(o.orderId);
             });
-            csvFailSafeStreamDone = true;
+            csvFailSafeStreamCalls.push(ids);
         }
     };
 
@@ -1018,7 +1018,7 @@ function testOnFileCsv_StreamWithCsvFailSafeSkipsBadRow() returns error? {
 
     string path = CSV_FAILSAFE_STREAM_DIR + "/orders.csv";
     check contentFtpClient->putText(path, "orderId,product,quantity\nA,x,1\nB,y,notanint\nC,z,3\n");
-    boolean done = waitUntil(function() returns boolean { return csvFailSafeStreamDone; }, 15);
+    boolean done = waitUntil(function() returns boolean { return csvFailSafeStreamCalls.length() > 0; }, 15);
 
     runtime:deregisterListener(l);
     check l.gracefulStop();
@@ -1026,5 +1026,7 @@ function testOnFileCsv_StreamWithCsvFailSafeSkipsBadRow() returns error? {
     check contentFtpClient->rmdir(CSV_FAILSAFE_STREAM_DIR);
 
     test:assertTrue(done, "The handler should read the whole stream");
-    test:assertEquals(csvFailSafeStreamIds, ["A", "C"], "The row that cannot be bound should be skipped");
+    foreach string[] ids in csvFailSafeStreamCalls {
+        test:assertEquals(ids, ["A", "C"], "The row that cannot be bound should be skipped");
+    }
 }

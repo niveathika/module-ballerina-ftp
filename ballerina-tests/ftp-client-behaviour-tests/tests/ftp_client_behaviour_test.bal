@@ -703,6 +703,31 @@ function testCircuitBreaker_SelectiveCategory_AuthCategory_DoesNotTripOnFileErro
     check c->close();
 }
 
+@test:Config {
+    groups: ["ftp-client-behaviour", "circuit-breaker"]
+}
+function testCircuitBreaker_MissingFileNamedTimedOutIsNotConnectionError() returns error? {
+    ftp:Client c = check new ({
+        protocol: ftp:FTP,
+        host: commons:FTP_HOST,
+        port: commons:AUTH_FTP_PORT,
+        auth: {credentials: {username: commons:FTP_USERNAME, password: commons:FTP_PASSWORD}},
+        circuitBreaker: {
+            rollingWindow: {requestVolumeThreshold: 1, timeWindow: 60, bucketSize: 10},
+            failureThreshold: 0.1,
+            resetTime: 30,
+            failureCategories: [ftp:CONNECTION_ERROR]
+        }
+    });
+
+    boolean|ftp:Error first = c->isDirectory(commons:HOME_IN + "/beh-cb-timed out.txt");
+    test:assertTrue(first is ftp:FileNotFoundError, "A missing file should be a FileNotFoundError");
+    boolean|ftp:Error second = c->isDirectory(commons:HOME_IN);
+    test:assertEquals(second, true, "A missing file should not open a CONNECTION_ERROR-only circuit");
+
+    check c->close();
+}
+
 // =============================================================================
 // Error classification, retry, and circuit breaker against faulty servers
 // =============================================================================
@@ -719,6 +744,21 @@ function testLoginRejectedWith421IsServiceUnavailable() {
     });
     test:assertTrue(result is ftp:ServiceUnavailableError,
         "A 421 reply from a server on 127.0.0.1 should be a ServiceUnavailableError");
+}
+
+@test:Config {
+    groups: ["ftp-client-behaviour", "error-classification"]
+}
+function testLoginRejectedForNumericUserIsNotServiceUnavailable() {
+    ftp:Client|ftp:Error result = new ({
+        protocol: ftp:FTP,
+        host: commons:FTP_HOST,
+        port: commons:AUTH_FTP_PORT,
+        auth: {credentials: {username: "421", password: "wrong"}}
+    });
+    test:assertTrue(result is ftp:Error, "A rejected login should fail");
+    test:assertFalse(result is ftp:ServiceUnavailableError,
+        "A user name that looks like a reply code should not make a rejected login a ServiceUnavailableError");
 }
 
 @test:Config {

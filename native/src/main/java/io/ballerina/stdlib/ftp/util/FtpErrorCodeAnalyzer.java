@@ -54,6 +54,8 @@ public final class FtpErrorCodeAnalyzer {
     // A number that is part of an IP address, a port, or a path, such as 127 in 127.0.0.1, is not a reply code.
     private static final Pattern FTP_CODE_PATTERN = Pattern.compile("(?<![\\w.:/-])([45]\\d{2})(?![\\w:/-]|\\.\\d)");
     private static final Pattern URI_PATTERN = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*://\\S*");
+    // A quoted single token, such as the user name in a login error, is a value and never a reply code.
+    private static final Pattern QUOTED_TOKEN_PATTERN = Pattern.compile("\"[^\"\\s]*\"");
 
     // Service unavailable codes (transient - suitable for retry)
     public static final int SERVICE_NOT_AVAILABLE = 421;
@@ -85,7 +87,9 @@ public final class FtpErrorCodeAnalyzer {
             return Optional.empty();
         }
 
-        Matcher matcher = FTP_CODE_PATTERN.matcher(URI_PATTERN.matcher(errorMessage).replaceAll(" "));
+        String withoutValues = QUOTED_TOKEN_PATTERN.matcher(URI_PATTERN.matcher(errorMessage).replaceAll(" "))
+                .replaceAll(" ");
+        Matcher matcher = FTP_CODE_PATTERN.matcher(withoutValues);
         if (matcher.find()) {
             return Optional.of(Integer.parseInt(matcher.group(1)));
         }

@@ -241,8 +241,10 @@ public final class FtpContentConverter {
             String extension = fileObject.getName().getExtension();
             return extension.isEmpty() ? baseName : baseName.substring(0, baseName.length() - extension.length() - 1);
         }
+        // The log goes to the working directory, so only the file name of the remote path is kept
         String filePath = fileDetails.toString();
-        return filePath.replaceAll("\\.[^.]+$", "");
+        String fileName = filePath.substring(filePath.lastIndexOf('/') + 1);
+        return fileName.replaceAll("\\.[^.]+$", "");
     }
 
     /**

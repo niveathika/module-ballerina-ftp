@@ -27,7 +27,6 @@ import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BObject;
 import io.ballerina.runtime.api.values.BStream;
 import io.ballerina.runtime.api.values.BString;
-import io.ballerina.stdlib.ftp.util.FtpUtil;
 import io.ballerina.stdlib.ftp.util.ModuleUtils;
 import org.apache.commons.vfs2.FileObject;
 
@@ -71,7 +70,8 @@ public class ContentCsvStreamIteratorUtils {
         if (fileObject == null) {
             return null;
         }
-        String filePath = FtpUtil.decodedPath(fileObject.getName());
+        // Client operations decode %XX once, so the path keeps a % in a name escaped as %25
+        String filePath = fileObject.getName().getPath();
         return filePath != null ? StringUtils.fromString(filePath) : null;
     }
 

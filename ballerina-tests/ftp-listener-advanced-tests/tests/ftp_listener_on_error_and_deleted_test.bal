@@ -622,8 +622,12 @@ string lastPercentErrorFilePath = "";
 }
 function testOnError_FilePathKeepsPercentInName() returns error? {
     lastPercentErrorFilePath = "";
-    // The mock server seeds this file; a client upload would decode %41 in the name.
-    string path = ON_ERROR_DIR + "/onerr-pct%41.json";
+    // The mock server seeds onerr-pct%41.json. Client paths decode %XX once, so that file is
+    // onerr-pct%2541.json to the client, and onerr-pct%41.json would name the sibling onerr-pctA.json.
+    string path = ON_ERROR_DIR + "/onerr-pct%2541.json";
+    string siblingPath = ON_ERROR_DIR + "/onerr-pctA.json";
+    check errorDeleteFtpClient->putText(siblingPath,
+        "{\"name\": \"Ann\", \"age\": 30, \"email\": \"ann@example.com\"}");
 
     ftp:Service svc = service object {
         remote function onFileJson(StrictPerson content) returns error? {}
@@ -644,7 +648,17 @@ function testOnError_FilePathKeepsPercentInName() returns error? {
 
     runtime:deregisterListener(l);
     check l.gracefulStop();
-
     test:assertTrue(received, "onError should be invoked when binding fails");
-    test:assertEquals(lastPercentErrorFilePath, path, "filePath should be the server path as it is stored");
+    test:assertEquals(lastPercentErrorFilePath, path,
+        "filePath should be the server path in the form client operations take");
+
+    // Acting on filePath must reach the file that failed, not the sibling whose name decodes the same
+    check errorDeleteFtpClient->delete(lastPercentErrorFilePath);
+    boolean failedExists = check errorDeleteFtpClient->exists(path);
+    boolean siblingExists = check errorDeleteFtpClient->exists(siblingPath);
+    if siblingExists {
+        check errorDeleteFtpClient->delete(siblingPath);
+    }
+    test:assertFalse(failedExists, "Deleting filePath should remove the file that failed");
+    test:assertTrue(siblingExists, "Deleting filePath should not remove onerr-pctA.json");
 }

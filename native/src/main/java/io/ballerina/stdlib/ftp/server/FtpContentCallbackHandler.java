@@ -266,7 +266,8 @@ public class FtpContentCallbackHandler {
         InputStream is = null;
         try {
             fo = fileSystemManager.resolveFile(fileUri, fileSystemOptions);
-            String filePath = FtpUtil.decodedPath(fo.getName());
+            // Client operations decode %XX once, so the path keeps a % in a name escaped as %25
+            String filePath = fo.getName().getPath();
             is = fo.getContent().getInputStream();
             byte[] fileContent = FtpContentConverter.convertInputStreamToByteArray(is);
             // Report bytes transferred for listener content reads

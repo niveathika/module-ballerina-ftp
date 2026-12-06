@@ -206,6 +206,8 @@ public final class FailureCategorizer {
         if (lower.contains("connection reset") ||
                 lower.contains("broken pipe") ||
                 lower.contains("connection closed") ||
+                lower.contains("unexpectedly closed") ||
+                lower.contains("connection abort") ||
                 lower.contains("unexpected end") ||
                 lower.contains("stream closed") ||
                 lower.contains("socket closed") ||

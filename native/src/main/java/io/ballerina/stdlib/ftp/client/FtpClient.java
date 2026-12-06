@@ -765,8 +765,8 @@ public class FtpClient {
         if (compressInput) {
             String targetPath = inputContent.getStringValue(StringUtils.fromString(
                     FtpConstants.INPUT_CONTENT_FILE_PATH_KEY)).getValue();
-            if (targetPath.endsWith("/")) {
-                return FtpUtil.createError("Cannot compress to " + targetPath + ": the path does not name a file",
+            if (targetPath.isEmpty() || targetPath.endsWith("/")) {
+                return FtpUtil.createError("Cannot compress to '" + targetPath + "': the path does not name a file",
                         Error.errorType());
             }
         }

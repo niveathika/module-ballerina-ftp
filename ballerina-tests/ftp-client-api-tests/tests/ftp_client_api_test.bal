@@ -1073,14 +1073,27 @@ function testPut_CompressedUpload_DotInDirectoryName() returns error? {
     groups: ["ftp-client-api", "put"]
 }
 function testPut_CompressedUpload_DirectoryPathRejected() returns error? {
-    check ftpClient->mkdir("/home/in/api-compressed-dir");
-    ftp:Error? result = ftpClient->put("/home/in/api-compressed-dir/", "compress me", compressionType = ftp:ZIP);
+    string dir = "/home/in/api-compressed-dir";
+    check ftpClient->mkdir(dir);
+    ftp:Error? result = ftpClient->put(dir + "/", "compress me", compressionType = ftp:ZIP);
+    boolean|ftp:Error exists = ftpClient->exists(dir + "/.zip");
+
+    // Clean up before asserting, so a failure leaves nothing behind for a rerun
+    if exists == true {
+        check ftpClient->delete(dir + "/.zip");
+    }
+    check ftpClient->rmdir(dir);
 
     test:assertTrue(result is ftp:Error, "A path that ends in / should be rejected when compressing");
-    boolean exists = check ftpClient->exists("/home/in/api-compressed-dir/.zip");
-    test:assertFalse(exists, "No archive should be uploaded for a path that ends in /");
+    test:assertEquals(exists, false, "No archive should be uploaded for a path that ends in /");
+}
 
-    check ftpClient->rmdir("/home/in/api-compressed-dir");
+@test:Config {
+    groups: ["ftp-client-api", "put"]
+}
+function testPut_CompressedUpload_EmptyPathRejected() {
+    ftp:Error? result = ftpClient->put("", "compress me", compressionType = ftp:ZIP);
+    test:assertTrue(result is ftp:Error, "An empty path should be rejected when compressing");
 }
 
 // Returns true when 'result' is an ftp:Error whose message equals 'expected'.

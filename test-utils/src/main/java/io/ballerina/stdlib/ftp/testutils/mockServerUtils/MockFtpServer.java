@@ -162,6 +162,7 @@ public final class MockFtpServer {
         fileSystem.add(new DirectoryEntry("/home/in/beh-dep-badname"));
         fileSystem.add(new DirectoryEntry("/home/in/beh-dep-optional"));
         fileSystem.add(new DirectoryEntry("/home/in/beh-dep-quoted"));
+        fileSystem.add(new DirectoryEntry("/home/in/beh-dep-any-invalid"));
         // Seeded here because a client path containing '[' may not reach the server unchanged
         fileSystem.add(new FileEntry("/home/in/beh-dep-badname/a[.txt", "a"));
 

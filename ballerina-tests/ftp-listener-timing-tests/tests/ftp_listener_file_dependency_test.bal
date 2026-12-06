@@ -27,6 +27,7 @@ const string DEP_LITERAL_DIR = "/home/in/beh-dep-literal";
 const string DEP_BADNAME_DIR = "/home/in/beh-dep-badname";
 const string DEP_OPTIONAL_DIR = "/home/in/beh-dep-optional";
 const string DEP_QUOTED_DIR = "/home/in/beh-dep-quoted";
+const string DEP_ANY_INVALID_DIR = "/home/in/beh-dep-any-invalid";
 
 // ─── Shared client ────────────────────────────────────────────────────────────
 
@@ -590,6 +591,62 @@ function testFileDependency_CaptureInQuotedPattern() returns error? {
 
     test:assertFalse(earlyDelivered, "done_1x2.marker should not release 1.2.txt");
     test:assertTrue(delivered, "done_1.2.marker should release 1.2.txt");
+}
+
+// ─── TEST: In ANY mode, a pattern that resolves to an invalid regex does not hold the file back
+
+isolated boolean depAnyInvalidDelivered = false;
+
+@test:Config {
+    groups: ["ftp-listener-behaviour", "file-dependency"]
+}
+function testFileDependency_AnyWithInvalidResolvedPattern() returns error? {
+    lock { depAnyInvalidDelivered = false; }
+
+    string targetPath = DEP_ANY_INVALID_DIR + "/foo.txt";
+    string markerPath = DEP_ANY_INVALID_DIR + "/ready.marker";
+
+    ftp:Service depService = @ftp:ServiceConfig {
+        path: DEP_ANY_INVALID_DIR,
+        fileNamePattern: ".*\\.txt",
+        fileDependencyConditions: [
+            // Group 2 is empty, so [$2] resolves to an empty character class
+            {targetPattern: "(foo)()[.]txt", requiredFiles: ["ready[.]marker", "[$2]"], matchingMode: ftp:ANY}
+        ]
+    }
+    service object {
+        remote function onFileChange(ftp:WatchEvent & readonly event) {
+            foreach ftp:FileInfo fi in event.addedFiles {
+                if fi.name == "foo.txt" {
+                    lock { depAnyInvalidDelivered = true; }
+                }
+            }
+        }
+    };
+
+    ftp:Listener depListener = check new ({
+        protocol: ftp:FTP,
+        host: commons:FTP_HOST,
+        port: commons:AUTH_FTP_PORT,
+        auth: {credentials: {username: commons:FTP_USERNAME, password: commons:FTP_PASSWORD}},
+        pollingInterval: 2
+    });
+    check depListener.attach(depService);
+    check depListener.'start();
+    runtime:registerListener(depListener);
+
+    check depFtpClient->put(markerPath, "marker".toBytes());
+    check depFtpClient->put(targetPath, "data".toBytes());
+    boolean delivered = waitUntilDep(function() returns boolean {
+        lock { return depAnyInvalidDelivered; }
+    }, 15);
+
+    runtime:deregisterListener(depListener);
+    check depListener.gracefulStop();
+    deleteIfExistsDep(depFtpClient, targetPath);
+    deleteIfExistsDep(depFtpClient, markerPath);
+
+    test:assertTrue(delivered, "ready.marker should release foo.txt in ANY mode");
 }
 
 // ─── TEST: A file name with regex characters does not block other files ──────

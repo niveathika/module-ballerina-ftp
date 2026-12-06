@@ -440,16 +440,16 @@ public class RemoteFileSystemConsumer {
         List<String> requiredPatterns = condition.getRequiredFiles();
         String matchingMode = condition.getMatchingMode();
 
+        // A pattern that resolves to an invalid regex is null and matches no file; the other patterns still count
         List<Pattern> resolvedPatterns = new ArrayList<>();
         for (String pattern : requiredPatterns) {
             String resolved = resolveRequiredPattern(pattern, target);
             try {
                 resolvedPatterns.add(Pattern.compile(resolved));
             } catch (PatternSyntaxException e) {
-                // Holding back only this file keeps the rest of the listing flowing.
                 log.warn("Required file pattern '{}' resolves to an invalid regex for file '{}': {}", pattern,
                         target.group(), e.getDescription());
-                return false;
+                resolvedPatterns.add(null);
             }
         }
 
@@ -468,7 +468,7 @@ public class RemoteFileSystemConsumer {
             for (Pattern pattern : resolvedPatterns) {
                 boolean found = false;
                 for (String siblingName : siblingNames) {
-                    if (pattern.matcher(siblingName).matches()) {
+                    if (pattern != null && pattern.matcher(siblingName).matches()) {
                         found = true;
                         break;
                     }
@@ -483,7 +483,7 @@ public class RemoteFileSystemConsumer {
             // At least one pattern must have a match
             for (Pattern pattern : resolvedPatterns) {
                 for (String siblingName : siblingNames) {
-                    if (pattern.matcher(siblingName).matches()) {
+                    if (pattern != null && pattern.matcher(siblingName).matches()) {
                         return true;
                     }
                 }
@@ -495,7 +495,7 @@ public class RemoteFileSystemConsumer {
             int matchCount = 0;
             for (Pattern pattern : resolvedPatterns) {
                 for (String siblingName : siblingNames) {
-                    if (pattern.matcher(siblingName).matches()) {
+                    if (pattern != null && pattern.matcher(siblingName).matches()) {
                         matchCount++;
                     }
                 }
